@@ -23,6 +23,7 @@
 
         var rb1 = pnl.add("radiobutton", undefined, "Copy đối tượng");
         var rb2 = pnl.add("radiobutton", undefined, "Vẽ Crop Mark");
+        var rb3 = pnl.add("radiobutton", undefined, "Đếm số lượng đối tượng");
         rb1.value = true;
 
         var btnGrp = menu.add("group");
@@ -34,8 +35,10 @@
 
         if (rb1.value) {
             runCopyObject();
-        } else {
+        } else if (rb2.value) {
             runCropMarks();
+        } else {
+            runCountObjects();
         }
 
         //===========================================
@@ -58,22 +61,33 @@
             var w = new Window("dialog", "Copy Object");
             w.alignChildren = "fill";
 
-            var p = w.add("panel", undefined, "Hướng copy");
-            p.orientation = "column";
+            var pH = w.add("panel", undefined, "Chiều ngang");
+            pH.orientation = "column";
+            pH.alignChildren = "fill";
 
-            var rbH = p.add("radiobutton", undefined, "Chiều ngang");
-            var rbV = p.add("radiobutton", undefined, "Chiều dọc");
-            rbH.value = true;
+            var gH1 = pH.add("group");
+            gH1.add("statictext", undefined, "Số lượng bản copy:");
+            var edtCountH = gH1.add("edittext", undefined, "5");
+            edtCountH.characters = 10;
 
-            var g1 = w.add("group");
-            g1.add("statictext", undefined, "Số lượng bản copy:");
-            var edtCount = g1.add("edittext", undefined, "5");
-            edtCount.characters = 10;
+            var gH2 = pH.add("group");
+            gH2.add("statictext", undefined, "Khoảng cách (mm):");
+            var edtGapH = gH2.add("edittext", undefined, "10");
+            edtGapH.characters = 10;
 
-            var g2 = w.add("group");
-            g2.add("statictext", undefined, "Khoảng cách (mm):");
-            var edtGap = g2.add("edittext", undefined, "10");
-            edtGap.characters = 10;
+            var pV = w.add("panel", undefined, "Chiều dọc");
+            pV.orientation = "column";
+            pV.alignChildren = "fill";
+
+            var gV1 = pV.add("group");
+            gV1.add("statictext", undefined, "Số lượng bản copy:");
+            var edtCountV = gV1.add("edittext", undefined, "0");
+            edtCountV.characters = 10;
+
+            var gV2 = pV.add("group");
+            gV2.add("statictext", undefined, "Khoảng cách (mm):");
+            var edtGapV = gV2.add("edittext", undefined, "10");
+            edtGapV.characters = 10;
 
             var btn = w.add("group");
             btn.alignment = "center";
@@ -82,21 +96,29 @@
 
             if (w.show() !== 1) return;
 
-            var copies = parseInt(edtCount.text);
+            var copiesH = parseInt(edtCountH.text);
+            var copiesV = parseInt(edtCountV.text);
 
-            if (isNaN(copies) || copies < 1) {
+            if (isNaN(copiesH) || copiesH < 0 || isNaN(copiesV) || copiesV < 0) {
                 alert("Số lượng không hợp lệ.");
                 return;
             }
 
-            var gap = parseFloat(edtGap.text);
+            if (copiesH === 0 && copiesV === 0) {
+                alert("Cần ít nhất 1 bản copy theo chiều ngang hoặc chiều dọc.");
+                return;
+            }
 
-            if (isNaN(gap)) {
+            var gapH = parseFloat(edtGapH.text);
+            var gapV = parseFloat(edtGapV.text);
+
+            if (isNaN(gapH) || isNaN(gapV)) {
                 alert("Khoảng cách không hợp lệ.");
                 return;
             }
 
-            gap *= MM;
+            gapH *= MM;
+            gapV *= MM;
 
             //---------------------------------------
             // Group tạm
@@ -125,16 +147,15 @@
             // Copy
             //---------------------------------------
 
-            for (var i = 1; i <= copies; i++) {
+            for (var i = 0; i <= copiesH; i++) {
+                for (var j = 0; j <= copiesV; j++) {
 
-                var dup = grp.duplicate();
+                    if (i === 0 && j === 0) continue; // giữ nguyên bản gốc
 
-                if (rbH.value) {
-                    dup.translate((width + gap) * i, 0);
-                } else {
-                    dup.translate(0, -(height + gap) * i);
+                    var dup = grp.duplicate();
+                    dup.translate((width + gapH) * i, -(height + gapV) * j);
+
                 }
-
             }
 
             //---------------------------------------
@@ -146,7 +167,56 @@
         }
 
         //===========================================
-        // CHỨC NĂNG 2: VẼ CROP MARK
+        // CHỨC NĂNG 2: ĐẾM SỐ LƯỢNG ĐỐI TƯỢNG
+        //===========================================
+
+        function runCountObjects() {
+
+            var doc = app.activeDocument;
+
+            if (doc.selection.length === 0) {
+                alert("Hãy chọn ít nhất một đối tượng.");
+                return;
+            }
+
+            var sel = doc.selection;
+
+            // ---- Tâm X, Y của từng đối tượng ----
+            var centersX = [];
+            var centersY = [];
+
+            for (var i = 0; i < sel.length; i++) {
+                var gb;
+                try { gb = sel[i].geometricBounds; } catch (e) { continue; }
+                var left = gb[0], top = gb[1], right = gb[2], bottom = gb[3];
+                centersX.push((left + right) / 2);
+                centersY.push((top + bottom) / 2);
+            }
+
+            // ---- Đếm số cụm (cluster) theo 1 trục, dung sai TOL ----
+            function countClusters(values) {
+                var TOL = 1; // pt
+                var sorted = values.slice().sort(function (a, b) { return a - b; });
+                var clusters = 1;
+                for (var i = 1; i < sorted.length; i++) {
+                    if (sorted[i] - sorted[i - 1] > TOL) clusters++;
+                }
+                return clusters;
+            }
+
+            var cols = countClusters(centersX); // chiều ngang (trục X)
+            var rows = countClusters(centersY); // chiều dọc (trục Y)
+
+            alert(
+                "Số lượng đối tượng đang chọn: " + sel.length +
+                "\nChiều ngang: " + cols + " con" +
+                "\nChiều dọc: " + rows + " con" +
+                "\nTổng: " + (cols * rows) + " con"
+            );
+        }
+
+        //===========================================
+        // CHỨC NĂNG 3: VẼ CROP MARK
         //===========================================
 
         function runCropMarks() {
