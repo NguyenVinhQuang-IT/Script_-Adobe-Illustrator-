@@ -181,6 +181,33 @@
         return doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
     }
 
+    function artboardRectOfSize(wMm, hMm, fromRect) {
+        var w = mmToPt(wMm);
+        var h = mmToPt(hMm);
+        var L = fromRect ? fromRect[0] : 0;
+        var T = fromRect ? fromRect[1] : h;
+        return [L, T, L + w, T - h];
+    }
+
+    function applyArtboardSize(doc, wMm, hMm) {
+        var ab = doc.artboards[doc.artboards.getActiveArtboardIndex()];
+        ab.artboardRect = artboardRectOfSize(wMm, hMm, ab.artboardRect);
+    }
+
+    function readArtboardSize() {
+        var w = parseNum(edtAbW.text, false);
+        var h = parseNum(edtAbH.text, false);
+        if (isNaN(w) || isNaN(h) || w <= 0 || h <= 0) return null;
+        return { w: w, h: h };
+    }
+
+    function getTargetArtboardRect(doc) {
+        var sz = readArtboardSize();
+        var cur = getActiveArtboardRect(doc);
+        if (!sz) return cur;
+        return artboardRectOfSize(sz.w, sz.h, cur);
+    }
+
     // Số cột/hàng tối đa: n * size + (n-1) * gap <= artboard - 2 * pad (chừa crop mark trong trang)
     function computeFitGrid(itemW, itemH, gapH, gapV, abRect, padLR, padTB) {
         if (typeof padLR !== "number" || isNaN(padLR) || padLR < 0) padLR = 0;
@@ -344,6 +371,10 @@
     var edtCountV = addField(rV, "Số dọc:", sv(saved, "countV", "0"), 70);
     var edtGapV = addField(rV, "Khoảng cách (mm):", sv(saved, "gapV", "3"), 110);
 
+    var rAB = addRow(pCopy);
+    var edtAbW = addField(rAB, "Artboard rộng (mm):", sv(saved, "abW", "310"), 130);
+    var edtAbH = addField(rAB, "dài:", sv(saved, "abH", "420"), 40);
+
     var copyInfo = pCopy.add("statictext", undefined, "", { multiline: true });
     copyInfo.preferredSize = [400, 36];
 
@@ -367,9 +398,13 @@
                 return;
             }
             var pad = getCropFitPadPt();
+            if (!readArtboardSize()) {
+                copyInfo.text = "Kích thước artboard không hợp lệ.";
+                return;
+            }
             var fit = computeFitGrid(
                 size.w, size.h, gapHpt, gapVpt,
-                getActiveArtboardRect(app.activeDocument),
+                getTargetArtboardRect(app.activeDocument),
                 pad.lr, pad.tb
             );
             if (fit.cols < 1 || fit.rows < 1) {
@@ -411,6 +446,8 @@
     edtCountV.onChanging = updateCopyInfo;
     edtGapH.onChanging = updateCopyInfo;
     edtGapV.onChanging = updateCopyInfo;
+    edtAbW.onChanging = updateCopyInfo;
+    edtAbH.onChanging = updateCopyInfo;
     rbManual.onClick = syncCopyMode;
     rbFit.onClick = syncCopyMode;
 
@@ -496,10 +533,15 @@
                 alert("Khoảng cách âm quá lớn, không tính được số bản.");
                 return null;
             }
+            var abSzCheck = readArtboardSize();
+            if (!abSzCheck) {
+                alert("Kích thước artboard không hợp lệ.");
+                return null;
+            }
             var pad = getCropFitPadPt();
             var fit = computeFitGrid(
                 size.w, size.h, gapHpt, gapVpt,
-                getActiveArtboardRect(app.activeDocument),
+                getTargetArtboardRect(app.activeDocument),
                 pad.lr, pad.tb
             );
             if (fit.cols < 1 || fit.rows < 1) {
@@ -537,6 +579,11 @@
         }
 
         var pad = getCropFitPadPt();
+        var abSz = readArtboardSize();
+        if (!abSz) {
+            alert("Kích thước artboard không hợp lệ.");
+            return null;
+        }
         return {
             copiesH: copiesH,
             copiesV: copiesV,
@@ -548,7 +595,9 @@
             selectResult: true,
             cropOpts: cropOpts,
             padLR: pad.lr,
-            padTB: pad.tb
+            padTB: pad.tb,
+            abW: abSz.w,
+            abH: abSz.h
         };
     }
 
@@ -597,7 +646,9 @@
             gapSubTB: edtGapSubTB.text,
             gapSubLR: edtGapSubLR.text,
             gapEdgeTB: edtGapEdgeTB.text,
-            gapEdgeLR: edtGapEdgeLR.text
+            gapEdgeLR: edtGapEdgeLR.text,
+            abW: edtAbW.text,
+            abH: edtAbH.text
         });
     }
 
@@ -672,6 +723,10 @@
         var copiesV = opts.copiesV;
         var gapH = mmToPt(opts.gapH);
         var gapV = mmToPt(opts.gapV);
+
+        if (opts.abW > 0 && opts.abH > 0) {
+            applyArtboardSize(doc, opts.abW, opts.abH);
+        }
 
         // Giữ nguyên group gốc nếu đã là 1 group.
         // Selection nhiều item thì group tạm — mỗi ô copy là 1 đơn vị, crop mark mới đúng.
