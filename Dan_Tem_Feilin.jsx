@@ -6,7 +6,7 @@
     Mẫu: 26x14mm-feilin.pdf
     - Chọn tem để lấy size, tạo file mới (tấm in đặc, không copy artwork)
     - Tờ 620 × 350 mm, hai panel 310 mm
-    - Tem đặt đứng (cạnh ngắn nằm ngang), khe 10 × 10 mm
+    - Giữ nguyên chiều tem gốc (mặc định không xoay), khe 10 × 10 mm
     - Ô đen 5×3 + tâm căn 5×5 / vòng 3 mm / chữ thập 0.2 mm
     - Sáu bản: nguyên / +0.2 / +0.4 / +0.25 / −0.6 / DZY
 */
@@ -516,8 +516,8 @@
     var edtPageW = addField(rPage, "Tờ rộng (mm):", sv(saved, "pageW", "620"), 160);
     var edtPageH = addField(rPage, "dài:", sv(saved, "pageH", "350"), 70);
 
-    var chkRotate = pCopy.add("checkbox", undefined, "Xoay đứng (cạnh ngắn nằm ngang, như mẫu 26×14)");
-    chkRotate.value = sv(saved, "rotate", "1") !== "0";
+    var chkRotate = pCopy.add("checkbox", undefined, "Xoay đứng (cạnh ngắn nằm ngang)");
+    chkRotate.value = sv(saved, "rotate", "0") === "1";
 
     var pMark = w.add("panel", undefined, "Dấu hai bên mỗi panel (mm)");
     pMark.alignChildren = "fill";
@@ -538,7 +538,7 @@
     pPlate.spacing = 6;
 
     var rDate = addRow(pPlate);
-    var edtDate = addField(rDate, "Ngày:", sv(saved, "date", todayStr()), 50, 12);
+    var edtDate = addField(rDate, "Ngày:", todayStr(), 50, 12);
 
     var rPlates = addRow(pPlate);
     var edtPlates = addField(rPlates, "Các bản:", sv(saved, "plates", DEFAULT_PLATES), 70, 28);
@@ -647,7 +647,6 @@
             markH: edtMarkH.text,
             markOffset: edtMarkOff.text,
             markGap: edtMarkGap.text,
-            date: edtDate.text,
             plates: edtPlates.text,
             rotate: chkRotate.value ? "1" : "0"
         });

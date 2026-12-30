@@ -242,15 +242,16 @@
         };
     }
 
-    // Lề tối thiểu mỗi bên: cách object + độ dài nét + cách artboard.
-    function cropPadPt(gapSubLR, hLine, gapEdgeLR, gapSubTB, vLine, gapEdgeTB) {
+    // Lề tối thiểu mỗi bên khi tính vừa artboard: cách object + độ dài nét
+    // (đảm bảo nét crop mark nằm gọn trong trang, không trừ thêm "Cách artboard" gây hụt con).
+    function cropPadPt(gapSubLR, hLine, gapSubTB, vLine) {
         var lr = 0;
         var tb = 0;
-        if (!isNaN(gapSubLR) && !isNaN(hLine) && !isNaN(gapEdgeLR)) {
-            lr = mmToPt(gapSubLR + hLine + gapEdgeLR);
+        if (!isNaN(gapSubLR) && !isNaN(hLine)) {
+            lr = mmToPt(gapSubLR + hLine);
         }
-        if (!isNaN(gapSubTB) && !isNaN(vLine) && !isNaN(gapEdgeTB)) {
-            tb = mmToPt(gapSubTB + vLine + gapEdgeTB);
+        if (!isNaN(gapSubTB) && !isNaN(vLine)) {
+            tb = mmToPt(gapSubTB + vLine);
         }
         if (lr < 0) lr = 0;
         if (tb < 0) tb = 0;
@@ -469,15 +470,17 @@
     var edtGapEdgeTB = addField(rC3, "Cách artboard trên/dưới:", sv(saved, "gapEdgeTB", "5.5"), 140);
     var edtGapEdgeLR = addField(rC3, "trái/phải:", sv(saved, "gapEdgeLR", "1"), 70);
 
+    var rC4 = addRow(pCrop);
+    var chkResizeAB = rC4.add("checkbox", undefined, "Chỉnh lại artboard (khi Chỉ crop mark)");
+    chkResizeAB.value = sv(saved, "resizeABOnlyCrop", "0") === "1";
+
     function getCropFitPadPt() {
         try {
             return cropPadPt(
                 parseNum(edtGapSubLR.text, false),
                 parseNum(edtHLine.text, false),
-                parseNum(edtGapEdgeLR.text, false),
                 parseNum(edtGapSubTB.text, false),
-                parseNum(edtVLine.text, false),
-                parseNum(edtGapEdgeTB.text, false)
+                parseNum(edtVLine.text, false)
             );
         } catch (ePad) {
             return { lr: 0, tb: 0 };
@@ -574,7 +577,7 @@
         }
         var cropOpts = null;
         if (cropAfter) {
-            cropOpts = readCropOpts(true, true);
+            cropOpts = readCropOpts(true, true, true);
             if (!cropOpts) return null;
         }
 
@@ -601,7 +604,7 @@
         };
     }
 
-    function readCropOpts(silentEmpty, keepArtboard) {
+    function readCropOpts(silentEmpty, keepArtboard, removeOld) {
         var vLine = parseNum(edtVLine.text, false);
         var hLine = parseNum(edtHLine.text, false);
         var stroke = parseNum(edtStroke.text, false);
@@ -628,7 +631,7 @@
             gapEdgeLR: gapEdgeLR,
             exposedOnly: true,
             resizeAB: !keepArtboard,
-            removeOld: true,
+            removeOld: (removeOld !== false),
             useVisible: false
         };
     }
@@ -648,7 +651,8 @@
             gapEdgeTB: edtGapEdgeTB.text,
             gapEdgeLR: edtGapEdgeLR.text,
             abW: edtAbW.text,
-            abH: edtAbH.text
+            abH: edtAbH.text,
+            resizeABOnlyCrop: chkResizeAB.value ? "1" : "0"
         });
     }
 
@@ -670,7 +674,7 @@
     };
 
     cropOnlyBtn.onClick = function () {
-        try { commit("crop", readCropOpts(false, false)); }
+        try { commit("crop", readCropOpts(false, !chkResizeAB.value, false)); }
         catch (e) { alert("Lỗi giao diện: " + e.message); }
     };
 
@@ -1139,6 +1143,31 @@
             return round2(x1) + "," + round2(y1) + "," + round2(x2) + "," + round2(y2);
         }
 
+        if (!opts.removeOld) {
+            (function scanMarkKeys(container) {
+                var ep, epts, a0, a1, ps, gs;
+                try {
+                    ps = container.pathItems;
+                    for (ep = 0; ep < ps.length; ep++) {
+                        try {
+                            epts = ps[ep].pathPoints;
+                            if (epts && epts.length === 2) {
+                                a0 = epts[0].anchor;
+                                a1 = epts[1].anchor;
+                                lineKeys[lineKey(a0[0], a0[1], a1[0], a1[1])] = true;
+                            }
+                        } catch (eEp) {}
+                    }
+                } catch (ePs) {}
+                try {
+                    gs = container.groupItems;
+                    for (ep = 0; ep < gs.length; ep++) {
+                        if (gs[ep] !== markGroup) scanMarkKeys(gs[ep]);
+                    }
+                } catch (eGs) {}
+            })(layer);
+        }
+
         function drawLine(x1, y1, x2, y2) {
             var k = lineKey(x1, y1, x2, y2);
             var kr = lineKey(x2, y2, x1, y1);
@@ -1233,6 +1262,12 @@
             alert("Không có cạnh nào để vẽ crop mark.\nCó thể cả 4 cạnh đang giáp đối tượng khác, hoặc không có ô nào nằm sát mép lưới.");
             return;
         }
+
+        try {
+            if (markGroup.pathItems.length === 0 && markGroup.pageItems.length === 0) {
+                markGroup.remove();
+            }
+        } catch (eEmpty) {}
 
         if (opts.resizeAB) {
             var abIdx = doc.artboards.getActiveArtboardIndex();

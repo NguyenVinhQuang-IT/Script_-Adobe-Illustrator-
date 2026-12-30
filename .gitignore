@@ -1,0 +1,8 @@
+# Local script settings (auto-generated per user)
+*.ini
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*.docx
